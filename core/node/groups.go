@@ -15,6 +15,7 @@ import (
 	util "github.com/ipfs/boxo/util"
 	"github.com/ipfs/go-log/v2"
 	"github.com/ipfs/kubo/config"
+
 	"github.com/ipfs/kubo/core/node/libp2p"
 	"github.com/ipfs/kubo/p2p"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"

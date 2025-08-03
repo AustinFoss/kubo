@@ -26,6 +26,7 @@ import (
 	cserial "github.com/ipfs/kubo/config/serialize"
 	"github.com/ipfs/kubo/core"
 	commands "github.com/ipfs/kubo/core/commands"
+	"github.com/ipfs/kubo/core/commands/name"
 	"github.com/ipfs/kubo/core/coreapi"
 	corehttp "github.com/ipfs/kubo/core/corehttp"
 	options "github.com/ipfs/kubo/core/coreiface/options"
@@ -620,6 +621,25 @@ take effect.
 	// The daemon is *finally* ready.
 	fmt.Printf("Daemon is ready\n")
 	notifyReady()
+
+	// Republish all pinned IPNS records
+	go func() {
+		// Wait a bit for the node to fully start up
+		time.Sleep(5 * time.Second)
+
+		// Create manager and republish all pinned records
+		manager := name.NewManager(
+			node.Repo.Datastore(),
+			node.Namesys,
+			node.Routing,
+			node.Repo.Keystore(),
+			node.PrivateKey,
+		)
+
+		if err := manager.RepublishAll(req.Context); err != nil {
+			log.Errorf("Failed to republish pinned IPNS records: %v", err)
+		}
+	}()
 
 	// Give the user some immediate feedback when they hit C-c
 	go func() {
