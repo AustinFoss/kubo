@@ -634,6 +634,7 @@ take effect.
 			node.Routing,
 			node.Repo.Keystore(),
 			node.PrivateKey,
+			node.Pinning,
 		)
 
 		if err := manager.RepublishAll(req.Context); err != nil {

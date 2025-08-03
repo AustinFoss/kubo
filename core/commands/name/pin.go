@@ -12,6 +12,7 @@ import (
 	"github.com/ipfs/boxo/keystore"
 	"github.com/ipfs/boxo/namesys"
 	"github.com/ipfs/boxo/path"
+	pin "github.com/ipfs/boxo/pinning/pinner"
 	"github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	cmds "github.com/ipfs/go-ipfs-cmds"
@@ -50,17 +51,19 @@ func getManager(env cmds.Environment) (*Manager, error) {
 		routing:  node.Routing,
 		keystore: node.Repo.Keystore(),
 		privKey:  node.PrivateKey,
+		pinning:  node.Pinning,
 	}, nil
 }
 
 // NewManager creates a new IPNS pin manager with the given dependencies
-func NewManager(ds datastore.Datastore, namesys namesys.NameSystem, routing routing.Routing, keystore keystore.Keystore, privKey crypto.PrivKey) *Manager {
+func NewManager(ds datastore.Datastore, namesys namesys.NameSystem, routing routing.Routing, keystore keystore.Keystore, privKey crypto.PrivKey, pinning pin.Pinner) *Manager {
 	return &Manager{
 		ds:       ds,
 		namesys:  namesys,
 		routing:  routing,
 		keystore: keystore,
 		privKey:  privKey,
+		pinning:  pinning,
 	}
 }
 
@@ -71,6 +74,7 @@ type Manager struct {
 	routing  routing.Routing
 	keystore keystore.Keystore
 	privKey  crypto.PrivKey
+	pinning  pin.Pinner
 }
 
 // Add adds an IPNS name to the persistent pin list
@@ -127,6 +131,30 @@ func (m *Manager) Add(ctx context.Context, name string) error {
 	err = m.ds.Put(ctx, key, data)
 	if err != nil {
 		return fmt.Errorf("failed to store pinned record: %w", err)
+	}
+
+	// Also pin the resolved CID content
+	if m.pinning != nil {
+		// Convert the resolved path to ImmutablePath to access RootCid
+		imPath, err := path.NewImmutablePath(resolvedPath.Path)
+		if err != nil {
+			return fmt.Errorf("failed to create immutable path: %w", err)
+		}
+
+		// Get the CID from the immutable path
+		resolvedCID := imPath.RootCid()
+
+		// Pin the CID recursively
+		err = m.pinning.PinWithMode(ctx, resolvedCID, pin.Recursive, "")
+		if err != nil {
+			return fmt.Errorf("failed to pin resolved CID %s: %w", resolvedCID.String(), err)
+		}
+
+		// Flush the pinning changes
+		err = m.pinning.Flush(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to flush pinning changes: %w", err)
+		}
 	}
 
 	return nil
